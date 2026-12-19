@@ -238,7 +238,7 @@ void Audio::run(void *arg) {
                 else e.record_start = now_us() + 100000;
             } else e.start_record();
         }
-        if (!e.record_start && !e.s.countdown && e.s.state != AudioState::Recording && !e.s.scheduled_path.empty()) e.s.scheduled_path.clear();
+        if (!e.record_start && !e.s.countdown && e.s.state != AudioState::Recording && !e.scheduled_path.empty()) e.scheduled_path.clear();
         e.s.countdown = e.record_start ? std::max<int64_t>(0, (e.record_start - now_us() + 999999) / 1000000) : 0;
         e.s.sleep_left = e.shutdown_at ? std::max<int64_t>(0, (e.shutdown_at - now_us() + 999999) / 1000000) : 0;
         if (e.s.state == AudioState::Playing) e.playback_step();
