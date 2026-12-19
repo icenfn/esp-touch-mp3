@@ -1,0 +1,39 @@
+name: Firmware
+on:
+  push:
+    branches: [main]
+    tags: ['v*']
+  pull_request:
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: firmware-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    container: espressif/idf:v5.5.5
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build ESP32-S3 N32R8 (cloud only)
+        shell: bash
+        run: |
+          . "$IDF_PATH/export.sh"
+          idf.py set-target esp32s3
+          idf.py build
+          idf.py size
+          idf.py merge-bin -o esp-touch-mp3-n32r8.bin
+          python tools/package_firmware.py
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: esp-touch-mp3-n32r8-${{ github.sha }}
+          if-no-files-found: warn
+          path: |
+            dist/
+            build/log/
+            build/config/sdkconfig.h
+            build/esp-touch-mp3.map
+            dependencies.lock
+          retention-days: 30

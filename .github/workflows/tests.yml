@@ -1,0 +1,19 @@
+name: Core tests
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  tests:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build and test portable core (cloud only)
+        run: |
+          mkdir -p /tmp/touch-mp3-tests
+          g++ -std=c++17 -Wall -Wextra -Werror -fsanitize=address,undefined -g main/core.cpp tests/core_test.cpp -Imain -o /tmp/touch-mp3-tests/core
+          /tmp/touch-mp3-tests/core
+      - name: Validate project metadata
+        run: python3 tools/check_project.py
