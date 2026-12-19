@@ -14,13 +14,13 @@ jobs:
   build:
     runs-on: ubuntu-latest
     timeout-minutes: 30
-    env:
-      IDF_PATH: ${{ runner.temp }}/esp-idf
-      IDF_TOOLS_PATH: ${{ runner.temp }}/esp-idf-tools
     steps:
       - uses: actions/checkout@v4
       - name: Install ESP-IDF 5.5.5 and ESP32-S3 tools only
         shell: bash
+        env:
+          IDF_PATH: ${{ runner.temp }}/esp-idf
+          IDF_TOOLS_PATH: ${{ runner.temp }}/esp-idf-tools
         run: |
           sudo apt-get update -qq
           sudo apt-get install -y ninja-build ccache libusb-1.0-0
@@ -30,6 +30,9 @@ jobs:
           "$IDF_PATH/install.sh" esp32s3
       - name: Build ESP32-S3 N32R8 (cloud only)
         shell: bash
+        env:
+          IDF_PATH: ${{ runner.temp }}/esp-idf
+          IDF_TOOLS_PATH: ${{ runner.temp }}/esp-idf-tools
         run: |
           . "$IDF_PATH/export.sh"
           idf.py set-target esp32s3
