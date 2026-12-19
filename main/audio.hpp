@@ -2,6 +2,7 @@
 #include "core.hpp"
 #include "freertos/FreeRTOS.h"
 #include "freertos/queue.h"
+#include <atomic>
 #include <mutex>
 
 namespace mp3 {
@@ -17,6 +18,7 @@ struct AudioStatus {
     uint32_t sleep_left = 0;
     bool sleep_expired = false;
     bool ready = false;
+    bool pending = false;
 };
 // A single worker owns all codec, decoder and open-file state. UI never waits
 // for I2S, changes its clock, or closes a FILE owned by the worker.
@@ -42,6 +44,7 @@ private:
     std::mutex mutex_;
     AudioStatus status_;
     int initial_volume_ = 45;
+    std::atomic<unsigned> pending_{0};
     bool send(Command c);
     static void run(void *arg);
 };

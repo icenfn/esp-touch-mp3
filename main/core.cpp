@@ -1,6 +1,9 @@
 #include "core.hpp"
 #include <algorithm>
 #include <cctype>
+#include <cerrno>
+#include <cmath>
+#include <cstdlib>
 #include <cstdio>
 #include <sstream>
 
@@ -47,16 +50,28 @@ std::vector<Lyric> parse_lrc(const std::string &text) {
     std::vector<Lyric> out;
     std::istringstream in(text);
     std::string line;
-    int offset = 0;
+    int64_t offset = 0;
     while (std::getline(in, line)) {
-        if (line.rfind("[offset:", 0) == 0) { std::sscanf(line.c_str(), "[offset:%d]", &offset); continue; }
+        if (line.rfind("[offset:", 0) == 0) {
+            char *end = nullptr; errno = 0;
+            auto parsed = std::strtoll(line.c_str() + 8, &end, 10);
+            if (!errno && end != line.c_str() + 8 && *end == ']' && parsed >= -86400000 && parsed <= 86400000) offset = parsed;
+            continue;
+        }
         size_t p = 0;
         std::vector<uint32_t> stamps;
         while (p < line.size() && line[p] == '[') {
             size_t end = line.find(']', p);
             if (end == std::string::npos) break;
-            unsigned min = 0; double sec = 0;
-            if (std::sscanf(line.substr(p, end - p + 1).c_str(), "[%u:%lf]", &min, &sec) != 2 || sec < 0 || sec >= 60 || min > 10000) break;
+            auto stamp = line.substr(p+1, end-p-1);
+            auto colon = stamp.find(':');
+            if (colon == std::string::npos || colon == 0 || colon > 5 || stamp.substr(0, colon).find_first_not_of("0123456789") != std::string::npos) break;
+            auto secs = stamp.substr(colon+1);
+            if (secs.empty() || secs.size() > 8 || secs.find_first_not_of("0123456789.") != std::string::npos) break;
+            char *tail = nullptr;
+            auto min = std::strtoul(stamp.substr(0, colon).c_str(), nullptr, 10);
+            double sec = std::strtod(secs.c_str(), &tail);
+            if (*tail || !std::isfinite(sec) || sec < 0 || sec >= 60 || min > 10000) break;
             stamps.push_back(min * 60000 + static_cast<uint32_t>(sec * 1000 + 0.5));
             p = end + 1;
         }
@@ -86,5 +101,29 @@ std::vector<uint8_t> wav_header(uint32_t bytes, uint32_t rate) {
     put(24, rate, 4); put(28, rate*2, 4); put(32, 2, 2); put(34, 16, 2);
     std::copy_n("data", 4, b.begin()+36); put(40, bytes, 4);
     return b;
+}
+bool supported_cover_header(const std::vector<uint8_t> &b) {
+    auto dims = [](uint32_t w, uint32_t h) { return w && h && w <= 1024 && h <= 1024 && static_cast<uint64_t>(w)*h <= 262144; };
+    const uint8_t png[] = {137, 80, 78, 71, 13, 10, 26, 10};
+    if (b.size() >= 29 && std::equal(std::begin(png), std::end(png), b.begin())) {
+        auto big = [&](size_t p) { return static_cast<uint32_t>(b[p]) << 24 | static_cast<uint32_t>(b[p+1]) << 16 | static_cast<uint32_t>(b[p+2]) << 8 | b[p+3]; };
+        return big(8) == 13 && std::equal(b.begin()+12, b.begin()+16, "IHDR") && b[28] == 0 && dims(big(16), big(20));
+    }
+    if (b.size() < 4 || b[0] != 0xff || b[1] != 0xd8) return false;
+    size_t p = 2;
+    while (p + 4 <= b.size()) {
+        if (b[p++] != 0xff) return false;
+        while (p < b.size() && b[p] == 0xff) ++p;
+        if (p + 3 > b.size()) return false;
+        uint8_t marker = b[p++];
+        if (marker == 0xda || marker == 0xd9) return false;
+        if (marker == 1 || (marker >= 0xd0 && marker <= 0xd7)) continue;
+        size_t len = (b[p] << 8) | b[p+1];
+        if (len < 2 || p + len > b.size()) return false;
+        if (marker == 0xc0 && len >= 8) return b[p+2] == 8 && dims((b[p+5] << 8) | b[p+6], (b[p+3] << 8) | b[p+4]);
+        if (marker >= 0xc1 && marker <= 0xcf && marker != 0xc4 && marker != 0xc8 && marker != 0xcc) return false;
+        p += len;
+    }
+    return false;
 }
 }

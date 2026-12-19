@@ -25,4 +25,6 @@ std::string lyric_at(const std::vector<Lyric> &lyrics, uint32_t ms);
 // Rejection sampling: no modulo bias. RNG is supplied by the caller.
 uint32_t uniform_index(uint32_t count, uint32_t (*rng)());
 std::vector<uint8_t> wav_header(uint32_t bytes, uint32_t sample_rate = 24000);
+// Validate dimensions before passing an external image to LVGL (bounded RAM).
+bool supported_cover_header(const std::vector<uint8_t> &bytes);
 }

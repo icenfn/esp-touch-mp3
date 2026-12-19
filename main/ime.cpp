@@ -1,7 +1,9 @@
 #include "ime.hpp"
 #include "core.hpp"
 #include "storage.hpp"
+#include "fonts.hpp"
 #include <algorithm>
+#include <cctype>
 #include <sstream>
 #include <utility>
 
@@ -144,7 +146,7 @@ void ime_init() {
     lv_obj_set_size(panel, 410, 242); lv_obj_align(panel, LV_ALIGN_BOTTOM_MID, 0, 0);
     lv_obj_set_style_bg_color(panel, lv_color_hex(0x1C1C23), 0);
     lv_obj_set_style_text_color(panel, lv_color_hex(0xFFFFFF), 0);
-    lv_obj_set_style_text_font(panel, &lv_font_source_han_sans_sc_16_cjk, 0);
+    lv_obj_set_style_text_font(panel, ui_font(), 0);
     lv_obj_set_style_border_width(panel, 0, 0); lv_obj_set_style_pad_all(panel, 4, 0);
     lv_obj_set_style_radius(panel, 0, 0); lv_obj_remove_flag(panel, LV_OBJ_FLAG_SCROLLABLE);
     composition_label = lv_label_create(panel); lv_obj_set_pos(composition_label, 8, 0);

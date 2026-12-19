@@ -193,8 +193,13 @@ std::string Storage::read_text(const std::string &path, size_t limit) {
 std::string Storage::cover(const std::string &track) {
     for (const auto &p : {without_extension(track) + ".jpg", without_extension(track) + ".png", parent_path(track) + "/cover.jpg", parent_path(track) + "/cover.png"}) {
         struct stat st{};
-        // Bound input size; oversized image dimensions should also be avoided by users.
-        if (safe_path(p) && stat(p.c_str(), &st) == 0 && st.st_size > 0 && st.st_size <= 512 * 1024) return "S:" + p.substr(7);
+        if (safe_path(p) && stat(p.c_str(), &st) == 0 && st.st_size > 0 && st.st_size <= 512 * 1024) {
+            FILE *f = fopen(p.c_str(), "rb");
+            if (!f) continue;
+            std::vector<uint8_t> header(std::min<size_t>(st.st_size, 65536));
+            auto n = fread(header.data(), 1, header.size(), f); fclose(f); header.resize(n);
+            if (supported_cover_header(header)) return "S:" + p.substr(7);
+        }
     }
     return "";
 }

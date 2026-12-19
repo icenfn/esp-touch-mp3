@@ -45,7 +45,7 @@ public:
         fflush(file);
         fsync(fileno(file));
     }
-    void close(bool cancel_timer = true) {
+    void close(bool cancel_timer = false) {
         if (decoder) { esp_audio_simple_dec_close(decoder); decoder = nullptr; }
         bool was_recording = s.state == AudioState::Recording;
         if (file) {
@@ -165,7 +165,12 @@ bool Audio::init(int volume) {
     if (xTaskCreate(run, "audio", 12288, this, 5, nullptr) == pdPASS) return true;
     vQueueDelete(queue_); queue_ = nullptr; return false;
 }
-bool Audio::send(Command c) { return queue_ && xQueueSend(queue_, &c, 0) == pdTRUE; }
+bool Audio::send(Command c) {
+    if (!queue_) return false;
+    ++pending_;
+    if (xQueueSend(queue_, &c, 0) == pdTRUE) return true;
+    --pending_; return false;
+}
 bool Audio::play(const std::string &path) {
     if (!safe_path(path) || !music_file(path)) return false;
     Command c{Op::Play}; std::snprintf(c.path, sizeof(c.path), "%s", path.c_str()); return send(c);
@@ -173,13 +178,16 @@ bool Audio::play(const std::string &path) {
 bool Audio::stop() { return send(Command{Op::Stop}); }
 bool Audio::toggle_pause() { return send(Command{Op::Pause}); }
 bool Audio::volume(int v) { Command c{Op::Volume}; c.a = std::clamp(v, 0, 100); return send(c); }
-bool Audio::sleep(uint32_t seconds) { Command c{Op::Sleep}; c.a = std::min(seconds, 86400u); return send(c); }
+bool Audio::sleep(uint32_t seconds) { Command c{Op::Sleep}; c.a = std::min<uint32_t>(seconds, 86400); return send(c); }
 bool Audio::record(const std::string &path, uint32_t delay_s, uint32_t duration_s, bool gate) {
     if (!safe_path(path) || path.size() + 5 >= MAX_PATH_BYTES || delay_s > 86400 || duration_s > 86400) return false;
     Command c{Op::Record}; std::snprintf(c.path, sizeof(c.path), "%s", path.c_str());
     c.a = delay_s; c.b = duration_s; c.flag = gate; return send(c);
 }
-AudioStatus Audio::status() { std::lock_guard<std::mutex> lock(mutex_); return status_; }
+AudioStatus Audio::status() {
+    std::lock_guard<std::mutex> lock(mutex_);
+    auto copy = status_; copy.pending = pending_.load() != 0; return copy;
+}
 void Audio::run(void *arg) {
     auto self = static_cast<Audio *>(arg);
     Engine e;
@@ -193,7 +201,7 @@ void Audio::run(void *arg) {
         if (xQueueReceive(self->queue_, &c, wait) == pdTRUE) {
             switch (c.op) {
             case Op::Play: if (e.s.ready) e.play(c.path); break;
-            case Op::Stop: e.close(); e.message("已停止"); break;
+            case Op::Stop: e.close(true); e.message("已停止"); break;
             case Op::Pause:
                 if (e.s.state == AudioState::Playing) { e.s.state = AudioState::Paused; (void)bsp_extra_codec_mute_set(true); }
                 else if (e.s.state == AudioState::Paused) { e.s.state = AudioState::Playing; (void)bsp_extra_codec_mute_set(false); }
@@ -205,9 +213,13 @@ void Audio::run(void *arg) {
                 e.record_start = now_us() + c.a * 1000000LL; e.message("录音计划已设置"); break;
             case Op::Sleep: e.shutdown_at = c.a ? now_us() + c.a * 1000000LL : 0; e.s.sleep_expired = false; break;
             }
+            // Publish before clearing pending_, so file-management callers
+            // never observe an idle snapshot after a queued play/record.
+            { std::lock_guard<std::mutex> lock(self->mutex_); self->status_ = e.s; }
+            --self->pending_;
         }
         if (e.shutdown_at && now_us() >= e.shutdown_at) {
-            e.close(); e.shutdown_at = 0; e.s.sleep_expired = true; e.message("定时结束，音频已停止");
+            e.close(true); e.shutdown_at = 0; e.s.sleep_expired = true; e.message("定时结束，音频已停止");
         }
         if (e.record_start && now_us() >= e.record_start) e.start_record();
         e.s.countdown = e.record_start ? std::max<int64_t>(0, (e.record_start - now_us() + 999999) / 1000000) : 0;

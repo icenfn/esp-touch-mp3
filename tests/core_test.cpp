@@ -27,6 +27,7 @@ int main() {
     assert(lyric_at(l, 905) == "第一行");
     assert(lyric_at(l, 5000) == "第二行");
     assert(lyric_at({}, 500).empty());
+    assert(parse_lrc("[00:nan]bad\n[00:02junk]bad\n[-1:01]bad\n[00:1.2.3]bad\n").empty());
     auto delayed = parse_lrc("[00:10.00]later");
     assert(lyric_at(delayed, 500).empty());
     calls = 0; assert(uniform_index(3, rng) == 1 && calls == 2);
@@ -37,5 +38,13 @@ int main() {
     assert(wav[22] == 1 && wav[34] == 16);
     assert((wav[40] | (wav[41] << 8)) == 48000);
     assert((wav[24] | (wav[25] << 8)) == 24000);
+    std::vector<uint8_t> png{137,80,78,71,13,10,26,10,0,0,0,13,'I','H','D','R',0,0,1,0,0,0,1,0,8,2,0,0,0};
+    assert(supported_cover_header(png));
+    png[16] = 127; assert(!supported_cover_header(png));
+    std::vector<uint8_t> jpeg{0xff,0xd8,0xff,0xc0,0,8,8,1,0,1,0,3};
+    assert(supported_cover_header(jpeg));
+    jpeg[3] = 0xc2; assert(!supported_cover_header(jpeg));
+    jpeg.resize(5); assert(!supported_cover_header(jpeg));
+    assert(!supported_cover_header({}));
     std::cout << "Core tests passed\n";
 }

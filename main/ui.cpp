@@ -3,6 +3,7 @@
 #include "board.hpp"
 #include "storage.hpp"
 #include "ime.hpp"
+#include "fonts.hpp"
 #include "bsp/esp-bsp.h"
 #include "bsp/display.h"
 #include "esp_random.h"
@@ -83,7 +84,7 @@ void mini(lv_obj_t *row, const std::string &text, std::function<void()> action, 
     auto l = lv_obj_get_child(b, 0); lv_obj_set_style_text_align(l, LV_TEXT_ALIGN_CENTER, 0);
 }
 void title(const std::string &text, const std::string &subtitle = "") {
-    auto l = label(body, text); lv_obj_set_style_text_font(l, &lv_font_source_han_sans_sc_16_cjk, 0);
+    auto l = label(body, text); lv_obj_set_style_text_font(l, ui_font(), 0);
     if (!subtitle.empty()) label(body, subtitle, MUTED);
 }
 std::string duration(uint32_t ms) {
@@ -105,7 +106,7 @@ void back() {
 }
 bool busy_files() {
     auto s = audio.status();
-    return storage.scanning || s.state != AudioState::Idle || s.countdown || esp_timer_get_time() < recording_requested_until;
+    return storage.scanning || s.pending || s.state != AudioState::Idle || s.countdown || esp_timer_get_time() < recording_requested_until;
 }
 bool command(bool result) { if (!result) toast("操作队列已满或参数无效，请稍后重试"); return result; }
 
@@ -118,7 +119,7 @@ void prompt(const std::string &heading, const std::string &initial, std::functio
     modal = lv_obj_create(lv_layer_top());
     lv_obj_set_pos(modal, 8, 57); lv_obj_set_size(modal, 394, 196);
     lv_obj_set_style_bg_color(modal, lv_color_hex(CARD), 0); lv_obj_set_style_border_color(modal, lv_color_hex(RED), 0);
-    lv_obj_set_style_text_font(modal, &lv_font_source_han_sans_sc_16_cjk, 0);
+    lv_obj_set_style_text_font(modal, ui_font(), 0);
     lv_obj_set_style_text_color(modal, lv_color_white(), 0);
     lv_obj_set_flex_flow(modal, LV_FLEX_FLOW_COLUMN); lv_obj_set_style_pad_all(modal, 10, 0);
     label(modal, heading);
@@ -134,7 +135,7 @@ void confirm(const std::string &text, std::function<void()> accept) {
     dismiss_modal();
     modal = lv_obj_create(lv_layer_top()); lv_obj_set_size(modal, 374, LV_SIZE_CONTENT); lv_obj_center(modal);
     lv_obj_set_style_bg_color(modal, lv_color_hex(CARD), 0); lv_obj_set_flex_flow(modal, LV_FLEX_FLOW_COLUMN);
-    lv_obj_set_style_text_font(modal, &lv_font_source_han_sans_sc_16_cjk, 0);
+    lv_obj_set_style_text_font(modal, ui_font(), 0);
     label(modal, text);
     auto r = horizontal(modal); mini(r, "取消", [] { dismiss_modal(); });
     mini(r, "确认", [accept] { dismiss_modal(); accept(); }, true);
@@ -235,7 +236,7 @@ void player() {
     }
     auto name = label(body, player_path.empty() ? "选择一首喜欢的歌" : without_extension(filename(player_path)));
     lv_obj_set_style_text_align(name, LV_TEXT_ALIGN_CENTER, 0);
-    position_label = label(body, duration(status.position_ms), MUTED); lv_obj_set_style_text_align(position_label, LV_TEXT_ALIGN_CENTER, 0);
+    position_label = label(body, duration(status.path == player_path ? status.position_ms : 0), MUTED); lv_obj_set_style_text_align(position_label, LV_TEXT_ALIGN_CENTER, 0);
     auto controls = horizontal(body, 52);
     mini(controls, LV_SYMBOL_PREV, [] { next_track(true, true); redraw = true; });
     auto b = button(controls, status.state == AudioState::Playing ? LV_SYMBOL_PAUSE : LV_SYMBOL_PLAY, [] {
@@ -406,7 +407,7 @@ void render() {
     ime_hide(); lv_obj_clean(body);
     player_state = position_label = lyric_label = record_label = song_rows = nullptr;
     if (history.size() > 1) lv_obj_remove_flag(back_button, LV_OBJ_FLAG_HIDDEN); else lv_obj_add_flag(back_button, LV_OBJ_FLAG_HIDDEN);
-    lv_obj_set_style_text_font(body, storage.settings.font_size == 14 ? &lv_font_source_han_sans_sc_14_cjk : &lv_font_source_han_sans_sc_16_cjk, 0);
+    lv_obj_set_style_text_font(body, ui_font(storage.settings.font_size), 0);
     auto route = history.back();
     switch (route.page) {
     case Page::Home: {
@@ -503,9 +504,10 @@ void tick(lv_timer_t *) {
     char timebuf[16] = "--:--";
     if (clock_valid()) { time_t stamp = time(nullptr); tm t{}; localtime_r(&stamp, &t); strftime(timebuf, sizeof(timebuf), "%H:%M", &t); }
     lv_label_set_text(clock_label, timebuf);
-    if (position_label) lv_label_set_text(position_label, (duration(status.position_ms) + (status.state == AudioState::Paused ? " · 已暂停" : "")).c_str());
+    uint32_t music_position = status.path == player_path ? status.position_ms : 0;
+    if (position_label) lv_label_set_text(position_label, (duration(music_position) + (status.state == AudioState::Paused ? " · 已暂停" : "")).c_str());
     if (player_state) lv_label_set_text(player_state, status.state == AudioState::Playing ? LV_SYMBOL_PAUSE : LV_SYMBOL_PLAY);
-    if (lyric_label && !lyrics.empty()) lv_label_set_text(lyric_label, lyric_at(lyrics, status.position_ms).c_str());
+    if (lyric_label && !lyrics.empty()) lv_label_set_text(lyric_label, lyric_at(lyrics, music_position).c_str());
     if (record_label) {
         std::string text = status.state == AudioState::Recording ? "正在录音  " + duration(status.position_ms) : status.countdown ? "距离开始  " + duration(status.countdown*1000) : "准备录音";
         lv_label_set_text(record_label, text.c_str());
@@ -522,7 +524,7 @@ void ui_start() {
     auto screen = lv_screen_active();
     lv_obj_set_style_bg_color(screen, lv_color_hex(BG), 0);
     lv_obj_set_style_text_color(screen, lv_color_white(), 0);
-    lv_obj_set_style_text_font(screen, &lv_font_source_han_sans_sc_16_cjk, 0);
+    lv_obj_set_style_text_font(screen, ui_font(), 0);
     lv_obj_remove_flag(screen, LV_OBJ_FLAG_SCROLLABLE);
     back_button = button(screen, LV_SYMBOL_LEFT, back);
     lv_obj_set_pos(back_button, 16, 6); lv_obj_set_size(back_button, 44, 38);
@@ -538,11 +540,12 @@ void ui_start() {
     auto tip = lv_obj_create(screen); lv_obj_set_pos(tip, 379, 23); lv_obj_set_size(tip, 3, 9); lv_obj_set_style_border_width(tip, 0, 0); lv_obj_set_style_radius(tip, 1, 0);
     body = lv_obj_create(screen); lv_obj_remove_style_all(body); lv_obj_set_pos(body, 24, 58); lv_obj_set_size(body, 362, 428);
     lv_obj_set_flex_flow(body, LV_FLEX_FLOW_COLUMN); lv_obj_set_style_pad_row(body, 11, 0); lv_obj_set_style_pad_bottom(body, 12, 0);
+    lv_obj_set_flex_align(body, LV_FLEX_ALIGN_START, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER);
     lv_obj_set_scroll_dir(body, LV_DIR_VER);
     toast_obj = lv_obj_create(lv_layer_top()); lv_obj_set_size(toast_obj, 370, LV_SIZE_CONTENT); lv_obj_align(toast_obj, LV_ALIGN_BOTTOM_MID, 0, -16);
     lv_obj_set_style_bg_color(toast_obj, lv_color_hex(0x36363F), 0); lv_obj_set_style_bg_opa(toast_obj, LV_OPA_90, 0);
     lv_obj_set_style_border_width(toast_obj, 0, 0); lv_obj_set_style_radius(toast_obj, 12, 0);
-    lv_obj_set_style_text_font(toast_obj, &lv_font_source_han_sans_sc_16_cjk, 0);
+    lv_obj_set_style_text_font(toast_obj, ui_font(), 0);
     toast_text = label(toast_obj, ""); lv_obj_add_flag(toast_obj, LV_OBJ_FLAG_HIDDEN);
     ime_init(); ime_load_dictionary(); render(); lv_timer_create(tick, 250, nullptr);
 }
