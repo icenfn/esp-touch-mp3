@@ -13,9 +13,21 @@ concurrency:
 jobs:
   build:
     runs-on: ubuntu-latest
-    container: espressif/idf:v5.5.5
+    timeout-minutes: 30
+    env:
+      IDF_PATH: ${{ runner.temp }}/esp-idf
+      IDF_TOOLS_PATH: ${{ runner.temp }}/esp-idf-tools
     steps:
       - uses: actions/checkout@v4
+      - name: Install ESP-IDF 5.5.5 and ESP32-S3 tools only
+        shell: bash
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y ninja-build ccache libusb-1.0-0
+          sudo apt-get clean
+          sudo rm -rf /var/lib/apt/lists/*
+          git clone --branch v5.5.5 --depth 1 --recursive --shallow-submodules https://github.com/espressif/esp-idf.git "$IDF_PATH"
+          "$IDF_PATH/install.sh" esp32s3
       - name: Build ESP32-S3 N32R8 (cloud only)
         shell: bash
         run: |

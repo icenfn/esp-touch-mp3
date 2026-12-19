@@ -335,6 +335,10 @@ void file_details(const std::string &path) {
         prompt("新名称（包含扩展名）", filename(path), [path](std::string name) {
             std::string error;
             if (busy_files() || !storage.rename_file(path, name, error)) { toast(error.empty() ? "文件正在使用" : error); return; }
+            if (player_path == path || player_path.rfind(path + "/", 0) == 0) {
+                player_path = parent_path(path) + "/" + name + player_path.substr(path.size());
+                lyrics = parse_lrc(storage.read_text(without_extension(player_path) + ".lrc"));
+            }
             toast(error.empty() ? "重命名成功" : error); history.pop_back(); redraw = true; scan();
         });
     });

@@ -111,13 +111,12 @@ public:
             samples += out.decoded_size / (info.channel * 2);
             s.position_ms = samples * 1000 / info.sample_rate;
         }
-        if (!raw.consumed && !out.decoded_size) {
-            if (eof && !raw.len) {
-                bool had_pcm = samples != 0;
-                close(false);
-                if (had_pcm) ++s.finished; else message("文件没有可播放的音频");
-            } else if (++stalls > 16) { close(); message("解码器无进展，已停止"); }
-        } else stalls = 0;
+        if (raw.consumed) stalls = 0;
+        else if (!out.decoded_size && eof && !raw.len) {
+            bool had_pcm = samples != 0;
+            close(false);
+            if (had_pcm) ++s.finished; else message("文件没有可播放的音频");
+        } else if (++stalls > 64) { close(); message("解码器无进展，已停止"); return; }
     }
     void start_record() {
         std::string path = scheduled_path;
@@ -160,6 +159,7 @@ public:
 }
 bool Audio::init(int volume) {
     initial_volume_ = volume;
+    requested_volume_ = volume;
     queue_ = xQueueCreate(12, sizeof(Command));
     if (!queue_) return false;
     if (xTaskCreate(run, "audio", 12288, this, 5, nullptr) == pdPASS) return true;
@@ -177,7 +177,12 @@ bool Audio::play(const std::string &path) {
 }
 bool Audio::stop() { return send(Command{Op::Stop}); }
 bool Audio::toggle_pause() { return send(Command{Op::Pause}); }
-bool Audio::volume(int v) { Command c{Op::Volume}; c.a = std::clamp(v, 0, 100); return send(c); }
+bool Audio::volume(int v) {
+    if (!queue_) return false;
+    // Coalesce high-frequency slider events instead of filling the command
+    // queue and potentially dropping its final release value.
+    requested_volume_ = std::clamp(v, 0, 100); return true;
+}
 bool Audio::sleep(uint32_t seconds) { Command c{Op::Sleep}; c.a = std::min<uint32_t>(seconds, 86400); return send(c); }
 bool Audio::record(const std::string &path, uint32_t delay_s, uint32_t duration_s, bool gate) {
     if (!safe_path(path) || path.size() + 5 >= MAX_PATH_BYTES || delay_s > 86400 || duration_s > 86400) return false;
@@ -206,11 +211,12 @@ void Audio::run(void *arg) {
                 if (e.s.state == AudioState::Playing) { e.s.state = AudioState::Paused; (void)bsp_extra_codec_mute_set(true); }
                 else if (e.s.state == AudioState::Paused) { e.s.state = AudioState::Playing; (void)bsp_extra_codec_mute_set(false); }
                 break;
-            case Op::Volume: e.volume = c.a; if (e.configured) (void)bsp_extra_codec_volume_set(e.volume, nullptr); break;
             case Op::Record:
                 if (!e.s.ready || e.s.state == AudioState::Recording) { e.message("音频未就绪或正在录音"); break; }
+                if (!c.a && e.s.state != AudioState::Idle) { e.message("请先停止当前音频"); break; }
                 e.scheduled_path = c.path; e.record_duration = c.b; e.gate = c.flag;
-                e.record_start = now_us() + c.a * 1000000LL; e.message("录音计划已设置"); break;
+                e.s.countdown = 0;
+                e.record_start = now_us() + static_cast<int64_t>(c.a) * 1000000LL; e.message("录音计划已设置"); break;
             case Op::Sleep: e.shutdown_at = c.a ? now_us() + c.a * 1000000LL : 0; e.s.sleep_expired = false; break;
             }
             // Publish before clearing pending_, so file-management callers
@@ -218,10 +224,21 @@ void Audio::run(void *arg) {
             { std::lock_guard<std::mutex> lock(self->mutex_); self->status_ = e.s; }
             --self->pending_;
         }
+        int requested_volume = self->requested_volume_.load();
+        if (e.volume != requested_volume) {
+            e.volume = requested_volume;
+            if (e.configured) (void)bsp_extra_codec_volume_set(e.volume, nullptr);
+        }
         if (e.shutdown_at && now_us() >= e.shutdown_at) {
             e.close(true); e.shutdown_at = 0; e.s.sleep_expired = true; e.message("定时结束，音频已停止");
         }
-        if (e.record_start && now_us() >= e.record_start) e.start_record();
+        if (e.record_start && now_us() >= e.record_start) {
+            if (e.s.state != AudioState::Idle) {
+                if (e.s.state == AudioState::Playing || e.s.state == AudioState::Paused) e.close(false);
+                else e.record_start = now_us() + 100000;
+            } else e.start_record();
+        }
+        if (!e.record_start && !e.s.countdown && e.s.state != AudioState::Recording && !e.s.scheduled_path.empty()) e.s.scheduled_path.clear();
         e.s.countdown = e.record_start ? std::max<int64_t>(0, (e.record_start - now_us() + 999999) / 1000000) : 0;
         e.s.sleep_left = e.shutdown_at ? std::max<int64_t>(0, (e.shutdown_at - now_us() + 999999) / 1000000) : 0;
         if (e.s.state == AudioState::Playing) e.playback_step();

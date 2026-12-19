@@ -36,7 +36,7 @@
 - LVGL **9.5.0**；音频 `espressif/esp_audio_codec` **2.7.0**；`esp_codec_dev ~1.5`。
 - 本地保留官方 factory 修订版 BSP 和 `bsp_extra`，包含 ES8311 STD TX / ES7210 4-slot TDM RX、共享音频资源管理和 QSPI 刷新修正。
 - **32MB QIO Flash + 8MB OPI PSRAM**。不要把此分区表烧到 N16R8 / N8R8 设备。
-- `dependencies.lock` 在首次云构建解析后作为构建产物保存；直接版本已固定，传递依赖仍可能漂移，正式发布前应归档并提交经验证的锁文件。
+- `dependencies.lock` 已从云端解析结果归档到仓库；直接与传递依赖均锁定。构建产物也附带该次实际依赖锁文件。
 
 ## SD 卡准备
 
@@ -72,13 +72,14 @@ wodege 我的歌
 - 收藏最多 256 首；设置和收藏合计最多 24 KiB，超限或 NVS 写入失败会提示，收藏会回滚本次更改。
 - 播放/录音/预约/扫描期间禁用文件改名和删除。删除需要确认；不递归删除目录，不提供格式化按钮。
 - 录音先写 `.wav.part`，每 5 秒更新 WAV 头并同步，正常停止后改成 `.wav`。异常掉电可能留下 `.part`，不会自动覆盖；可在电脑上修复/检查后改名。仍可能损失缓存内数据，应正常停止后再断电。
+- 单次录音最多约 3.5 GiB（约 21.7 小时），防止超出 WAV/FAT32 文件长度边界。
 - 封面最大 512 KiB、最多 262144 像素、宽高各 ≤1024，仅接受基线 JPEG / 非交错 PNG；加载前校验尺寸以控制内存。建议 256×256 或 ≤410×502。
 
 ## 云端构建、下载、烧录
 
 **不需要、也不要在本地编译。** 推送代码或在 GitHub **Actions → Firmware → Run workflow** 触发：
 
-1. 使用 `espressif/idf:v5.5.5` 容器执行 `idf.py set-target esp32s3` 和 `build`。
+1. 在 GitHub Runner 安装 **ESP-IDF v5.5.5 + 仅 ESP32-S3 工具链**，执行 `idf.py set-target esp32s3` 和 `build`。避免全目标 Docker 镜像占满 Runner 磁盘。
 2. 打包合并固件、分体固件、烧录参数、配置、校验和与依赖锁文件。
 3. 在成功的运行中下载 `esp-touch-mp3-n32r8-<commit>` artifact，固件位于 `dist/`。
 4. 按 [FLASHING.md](docs/FLASHING.md) 在本地**只烧录**；不调用任何本地构建命令。

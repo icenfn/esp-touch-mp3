@@ -169,11 +169,14 @@ bool Storage::rename_file(const std::string &path, const std::string &name, std:
     std::set<std::string> updated;
     for (auto &f : favorites) updated.insert(f == path || f.rfind(path + "/", 0) == 0 ? target + f.substr(path.size()) : f);
     favorites = std::move(updated);
+    if (settings.record_dir == path || settings.record_dir.rfind(path + "/", 0) == 0)
+        settings.record_dir = target + settings.record_dir.substr(path.size());
     if (!save()) error = "文件已重命名，但收藏更新保存失败";
     return true;
 }
 bool Storage::remove_file(const std::string &path, std::string &error) {
     if (!mounted || scanning || !safe_path(path) || path == SD_ROOT) { error = "正在扫描或路径不可操作"; return false; }
+    if (settings.record_dir == path || settings.record_dir.rfind(path + "/", 0) == 0) { error = "不能删除当前录音目录或其上级目录"; return false; }
     struct stat st{};
     if (stat(path.c_str(), &st)) { error = "文件不存在"; return false; }
     int r = S_ISDIR(st.st_mode) ? ::rmdir(path.c_str()) : ::unlink(path.c_str());

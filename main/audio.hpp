@@ -33,7 +33,7 @@ public:
     bool sleep(uint32_t seconds);
     AudioStatus status();
 private:
-    enum class Op { Play, Stop, Pause, Volume, Record, Sleep };
+    enum class Op { Play, Stop, Pause, Record, Sleep };
     struct Command {
         Op op;
         char path[MAX_PATH_BYTES]{};
@@ -45,6 +45,7 @@ private:
     AudioStatus status_;
     int initial_volume_ = 45;
     std::atomic<unsigned> pending_{0};
+    std::atomic<int> requested_volume_{45};
     bool send(Command c);
     static void run(void *arg);
 };

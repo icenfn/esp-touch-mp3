@@ -17,6 +17,22 @@ for name in ["esp-touch-mp3-n32r8.bin", "esp-touch-mp3.bin", "bootloader/bootloa
 shutil.copyfile(root / "sdkconfig", out / "sdkconfig")
 shutil.copyfile(root / "partitions.csv", out / "partitions.csv")
 shutil.copyfile(root / "docs" / "FLASHING.md", out / "FLASHING.md")
+for filename in ["LICENSE", "THIRD_PARTY.md"]:
+    shutil.copyfile(root / filename, out / filename)
+for dirname in ["components", "managed_components"]:
+    for source in (root / dirname).rglob("*"):
+        if source.is_file() and source.name.upper().startswith(("LICENSE", "NOTICE", "COPYING")):
+            dest = out / "licenses" / source.relative_to(root)
+            dest.parent.mkdir(parents=True, exist_ok=True)
+            shutil.copyfile(source, dest)
+# IDF itself contains bundled third-party software; include its root notices.
+import os
+idf = Path(os.environ["IDF_PATH"])
+for filename in ["LICENSE", "COPYRIGHT"]:
+    if (idf / filename).is_file():
+        dest = out / "licenses" / "esp-idf" / filename
+        dest.parent.mkdir(parents=True, exist_ok=True)
+        shutil.copyfile(idf / filename, dest)
 (out / "SHA256SUMS").write_text("".join(
     f"{hashlib.sha256(path.read_bytes()).hexdigest()}  {path.relative_to(out)}\n"
     for path in sorted(out.rglob("*")) if path.is_file() and path.name != "SHA256SUMS"
