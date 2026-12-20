@@ -17,8 +17,13 @@ for name in ["esp-touch-mp3-n32r8.bin", "esp-touch-mp3.bin", "bootloader/bootloa
 shutil.copyfile(root / "sdkconfig", out / "sdkconfig")
 shutil.copyfile(root / "partitions.csv", out / "partitions.csv")
 shutil.copyfile(root / "docs" / "FLASHING.md", out / "FLASHING.md")
-for filename in ["LICENSE", "THIRD_PARTY.md"]:
+for filename in ["LICENSE", "THIRD_PARTY.md", "THIRD_PARTY_FONTS.md"]:
     shutil.copyfile(root / filename, out / filename)
+font_license = root / "licenses" / "NotoSansCJKsc-OFL.txt"
+if font_license.is_file():
+    font_dest = out / "licenses" / font_license.name
+    font_dest.parent.mkdir(parents=True, exist_ok=True)
+    shutil.copyfile(font_license, font_dest)
 for dirname in ["components", "managed_components"]:
     for source in (root / dirname).rglob("*"):
         if source.is_file() and source.name.upper().startswith(("LICENSE", "NOTICE", "COPYING")):

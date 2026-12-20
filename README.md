@@ -27,6 +27,7 @@
 - M4A 是容器，不保证所有编码都能播放。本版目标是**无 DRM 的 AAC-LC / HE-AAC M4A**；当前播放链路仅接受解码后的 **8–96kHz、16-bit、1/2 声道 PCM**。不支持加密媒体。
 - 封面和歌词为**外置同名文件**，未解析 ID3 / MP4 内嵌封面、歌词或歌手标签；不提供拖动进度跳播。
 - 中文输入内置的是**精简词库**，不是 Android 级别输入法；支持拼音精确/前缀候选，不支持智能分词、联想学习、模糊音。可在 SD 卡添加词库。
+- UI 使用 Noto Sans CJK SC 的 LVGL 14px / 16px 字体子集，覆盖 GB2312 一级常用字、标点及应用内中文字符串；个人媒体标题中的生僻字仍依靠 CJK fallback，极少数字符可能显示占位符。
 - “降噪”是**简单噪声门**，不是 AI 降噪。LingASR 是参考项目，本版不集成语音识别，不下载或冒充已集成其 Release SDK。
 - 不支持 SD 热插拔、OTA、后台跨关机录音预约。USB 供电时 PMU 可能不能完全切断电源，定时至少停止音频并熄屏。
 
@@ -96,7 +97,7 @@ main/
   audio.*        单一音频工作任务、命令队列、解码和录音
   board.*        共用 I2C 上的 PMU / RTC
   ime.*          文本框输入服务及候选词
-  ui.*           深色珊瑚红 LVGL 页面、状态栏、导航
+  ui.*           Android / Material 深色风格页面、状态栏、底部导航
 components/      保留上游许可的官方板级代码
 tests/           云端核心单元测试
 .github/workflows/  云端固件和测试
@@ -115,4 +116,4 @@ tests/           云端核心单元测试
 - [Espressif 音频 Codec](https://components.espressif.com/components/espressif/esp_audio_codec)
 - [LingASR 参考](https://github.com/LingCoreX-AI/LingASR)
 
-原创应用代码采用 MIT；上游组件及二进制音频库各自许可不变，见 [THIRD_PARTY.md](THIRD_PARTY.md)。本项目不包含音乐内容和商业平台服务。
+原创应用代码采用 MIT；Noto Sans CJK SC 字体遵循 OFL 1.1；上游组件及二进制音频库各自许可不变，见 [THIRD_PARTY.md](THIRD_PARTY.md) 和 [字体许可说明](THIRD_PARTY_FONTS.md)。本项目不包含音乐内容和商业平台服务。

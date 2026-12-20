@@ -20,8 +20,10 @@ for row in csv.reader((root / "partitions.csv").read_text().splitlines()):
         assert start % 0x10000 == 0
     previous_end = start + length
 cmake = (root / "main/CMakeLists.txt").read_text()
-for source in re.findall(r'"([^"]+\.cpp)"', cmake):
+for source in re.findall(r'"([^"]+\.(?:cpp|c))"', cmake):
     assert (root / "main" / source).is_file(), source
-for doc in ["README.md", "docs/preview.svg", "docs/FLASHING.md", "docs/TEST_PLAN.md", "THIRD_PARTY.md"]:
+for doc in ["README.md", "docs/preview.svg", "docs/FLASHING.md", "docs/TEST_PLAN.md", "THIRD_PARTY.md", "THIRD_PARTY_FONTS.md", "licenses/NotoSansCJKsc-OFL.txt"]:
     assert (root / doc).is_file(), doc
+assert (root / "main/font_noto_sc_14.c").stat().st_size > 1_000_000
+assert (root / "main/font_noto_sc_16.c").stat().st_size > 1_000_000
 print("Project consistency checks passed")

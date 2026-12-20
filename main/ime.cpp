@@ -9,6 +9,8 @@
 
 namespace mp3 {
 namespace {
+constexpr uint32_t IME_SURFACE = 0x292E35;
+constexpr uint32_t IME_TEXT = 0xF2F4F8;
 lv_obj_t *panel = nullptr, *keys = nullptr, *candidates_row = nullptr, *composition_label = nullptr, *target = nullptr;
 bool chinese = true, nine = false, numeric = false, uppercase = false;
 std::string composition;
@@ -35,10 +37,12 @@ void key_press(const std::string &key);
 lv_obj_t *key_button(lv_obj_t *parent, const std::string &text, int width, const std::string &value = "") {
     auto b = lv_button_create(parent);
     lv_obj_set_size(b, width, 32);
-    lv_obj_set_style_bg_color(b, lv_color_hex(0x303139), 0);
+    lv_obj_set_style_bg_color(b, lv_color_hex(IME_SURFACE), 0);
     lv_obj_set_style_pad_all(b, 0, 0);
     lv_obj_set_style_radius(b, 7, 0);
-    auto l = lv_label_create(b); lv_label_set_text(l, text.c_str()); lv_obj_center(l);
+    auto l = lv_label_create(b); lv_label_set_text(l, text.c_str());
+    lv_obj_set_style_text_font(l, ui_font(), 0); lv_obj_set_style_text_color(l, lv_color_hex(IME_TEXT), 0);
+    lv_obj_center(l);
     auto data = new std::string(value.empty() ? text : value);
     lv_obj_add_event_cb(b, [](lv_event_t *e) { key_press(*static_cast<std::string *>(lv_event_get_user_data(e))); }, LV_EVENT_CLICKED, data);
     lv_obj_add_event_cb(b, [](lv_event_t *e) { delete static_cast<std::string *>(lv_event_get_user_data(e)); }, LV_EVENT_DELETE, data);
@@ -64,8 +68,9 @@ void refresh_candidates() {
     }
     for (size_t i = 0; i < candidates.size(); ++i) {
         auto b = lv_button_create(candidates_row); lv_obj_set_size(b, LV_SIZE_CONTENT, 33);
-        lv_obj_set_style_bg_color(b, lv_color_hex(0x303139), 0); lv_obj_set_style_pad_ver(b, 4, 0);
+        lv_obj_set_style_bg_color(b, lv_color_hex(IME_SURFACE), 0); lv_obj_set_style_pad_ver(b, 4, 0);
         auto l = lv_label_create(b); lv_label_set_text(l, candidates[i].c_str());
+        lv_obj_set_style_text_font(l, ui_font(), 0); lv_obj_set_style_text_color(l, lv_color_hex(IME_TEXT), 0);
         lv_obj_add_event_cb(b, [](lv_event_t *e) {
             size_t i = reinterpret_cast<uintptr_t>(lv_event_get_user_data(e));
             if (target && i < candidates.size()) lv_textarea_add_text(target, candidates[i].c_str());
@@ -144,12 +149,13 @@ void ime_init() {
     dictionary.clear(); parse_dictionary(WORDS);
     panel = lv_obj_create(lv_layer_top());
     lv_obj_set_size(panel, 410, 242); lv_obj_align(panel, LV_ALIGN_BOTTOM_MID, 0, 0);
-    lv_obj_set_style_bg_color(panel, lv_color_hex(0x1C1C23), 0);
+    lv_obj_set_style_bg_color(panel, lv_color_hex(0x191C20), 0);
     lv_obj_set_style_text_color(panel, lv_color_hex(0xFFFFFF), 0);
     lv_obj_set_style_text_font(panel, ui_font(), 0);
     lv_obj_set_style_border_width(panel, 0, 0); lv_obj_set_style_pad_all(panel, 4, 0);
     lv_obj_set_style_radius(panel, 0, 0); lv_obj_remove_flag(panel, LV_OBJ_FLAG_SCROLLABLE);
     composition_label = lv_label_create(panel); lv_obj_set_pos(composition_label, 8, 0);
+    lv_obj_set_style_text_font(composition_label, ui_font(14), 0);
     auto hide = key_button(panel, LV_SYMBOL_DOWN, 35, "hide"); lv_obj_set_pos(hide, 362, 0);
     candidates_row = lv_obj_create(panel); lv_obj_remove_style_all(candidates_row);
     lv_obj_set_pos(candidates_row, 0, 33); lv_obj_set_size(candidates_row, 400, 36);
@@ -168,6 +174,12 @@ void ime_show(lv_obj_t *textarea) {
 }
 void ime_hide() { if (panel) lv_obj_add_flag(panel, LV_OBJ_FLAG_HIDDEN); composition.clear(); last_key.clear(); }
 void ime_attach(lv_obj_t *textarea) {
+    lv_obj_set_style_text_font(textarea, ui_font(), 0);
+    lv_obj_set_style_text_color(textarea, lv_color_hex(IME_TEXT), 0);
+    lv_obj_set_style_bg_color(textarea, lv_color_hex(IME_SURFACE), 0);
+    lv_obj_set_style_border_color(textarea, lv_color_hex(0x596273), 0);
+    lv_obj_set_style_radius(textarea, 14, 0);
+    lv_obj_set_style_pad_hor(textarea, 12, 0);
     lv_obj_add_event_cb(textarea, [](lv_event_t *e) { ime_show(static_cast<lv_obj_t *>(lv_event_get_target(e))); }, LV_EVENT_FOCUSED, nullptr);
     lv_obj_add_event_cb(textarea, [](lv_event_t *e) { ime_show(static_cast<lv_obj_t *>(lv_event_get_target(e))); }, LV_EVENT_CLICKED, nullptr);
     lv_obj_add_event_cb(textarea, [](lv_event_t *e) {

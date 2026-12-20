@@ -23,6 +23,13 @@ Downloaded **in GitHub Actions**, not copied into this repository:
 
 The original application files (`main/`, tests, tools, docs and workflows) are MIT licensed. Dependency licenses are not replaced by the application license. No copyrighted commercial music, album artwork or commercial app assets are shipped.
 
+## Bundled UI font
+
+The generated Noto Sans CJK SC LVGL font files are distributed under the SIL
+Open Font License 1.1, not MIT. See [`THIRD_PARTY_FONTS.md`](THIRD_PARTY_FONTS.md)
+and [`licenses/NotoSansCJKsc-OFL.txt`](licenses/NotoSansCJKsc-OFL.txt) for
+provenance and the complete license text.
+
 ## References, not integrated dependencies
 
 LingASR: https://github.com/LingCoreX-AI/LingASR . No ASR functionality or LingASR SDK binaries are included. If adding ASR later, obtain the SDK from its versioned GitHub Releases and review its license/API/IDF compatibility before integration.
