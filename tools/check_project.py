@@ -26,4 +26,8 @@ for doc in ["README.md", "docs/preview.svg", "docs/FLASHING.md", "docs/TEST_PLAN
     assert (root / doc).is_file(), doc
 assert (root / "main/font_noto_sc_14.c").stat().st_size > 1_000_000
 assert (root / "main/font_noto_sc_16.c").stat().st_size > 1_000_000
+ui_han = {ord(ch) for path in (root / "main").glob("*.cpp") for ch in path.read_text() if "\u3400" <= ch <= "\u9fff"}
+for font in [root / "main/font_noto_sc_14.c", root / "main/font_noto_sc_16.c"]:
+    codepoints = {int(value, 16) for value in re.findall(r"/\* U\+([0-9A-Fa-f]+)", font.read_text())}
+    assert ui_han <= codepoints, f"Missing built-in Chinese glyphs in {font.name}"
 print("Project consistency checks passed")

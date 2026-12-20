@@ -73,6 +73,7 @@ lv_obj_t *box(lv_obj_t *parent, int height = LV_SIZE_CONTENT) {
 }
 lv_obj_t *button(lv_obj_t *parent, const std::string &text, std::function<void()> action, bool accent = false) {
     auto b = lv_button_create(parent); lv_obj_set_width(b, LV_PCT(100)); lv_obj_set_height(b, 48);
+    lv_obj_set_style_pad_all(b, 0, 0);
     lv_obj_set_style_bg_color(b, lv_color_hex(accent ? ACCENT : HIGH), 0);
     lv_obj_set_style_text_color(b, lv_color_hex(accent ? ON_ACCENT : WHITE), 0);
     lv_obj_set_style_border_width(b, 0, 0);
@@ -85,6 +86,7 @@ lv_obj_t *button(lv_obj_t *parent, const std::string &text, std::function<void()
 lv_obj_t *horizontal(lv_obj_t *parent, int height = 48) {
     auto r = lv_obj_create(parent); lv_obj_remove_style_all(r);
     lv_obj_set_size(r, LV_PCT(100), height); lv_obj_set_flex_flow(r, LV_FLEX_FLOW_ROW);
+    lv_obj_set_flex_align(r, LV_FLEX_ALIGN_START, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER);
     lv_obj_set_style_pad_column(r, 8, 0); lv_obj_remove_flag(r, LV_OBJ_FLAG_SCROLLABLE); return r;
 }
 void mini(lv_obj_t *row, const std::string &text, std::function<void()> action, bool accent = false) {
@@ -238,23 +240,31 @@ void song_list(bool favorites) {
 }
 void player() {
     title("正在播放", "板载扬声器 · 本地音乐");
-    auto disc = lv_obj_create(body); lv_obj_set_size(disc, 146, 146); lv_obj_set_style_radius(disc, LV_RADIUS_CIRCLE, 0);
-    lv_obj_set_style_bg_color(disc, lv_color_hex(0x25252E), 0); lv_obj_set_style_border_width(disc, 5, 0);
-    lv_obj_set_style_border_color(disc, lv_color_hex(0x363640), 0); lv_obj_remove_flag(disc, LV_OBJ_FLAG_SCROLLABLE);
-    lv_obj_set_style_align(disc, LV_ALIGN_CENTER, 0); lv_obj_set_style_pad_all(disc, 0, 0);
+    auto card = box(body, 158);
+    lv_obj_set_style_pad_all(card, 12, 0);
+    auto info = horizontal(card, 132);
+    auto disc = lv_obj_create(info); lv_obj_set_size(disc, 126, 126); lv_obj_set_style_radius(disc, 22, 0);
+    lv_obj_set_style_bg_color(disc, lv_color_hex(HIGH), 0); lv_obj_set_style_border_width(disc, 0, 0);
+    lv_obj_remove_flag(disc, LV_OBJ_FLAG_SCROLLABLE);
+    lv_obj_remove_flag(disc, LV_OBJ_FLAG_CLICKABLE);
+    lv_obj_set_style_pad_all(disc, 0, 0);
     auto art = storage.cover(player_path);
     if (!art.empty()) {
         auto image = lv_image_create(disc); lv_image_set_src(image, art.c_str());
-        lv_obj_set_size(image, 136, 136); lv_image_set_inner_align(image, LV_IMAGE_ALIGN_CONTAIN); lv_obj_center(image);
+        lv_obj_set_size(image, 126, 126); lv_image_set_inner_align(image, LV_IMAGE_ALIGN_CONTAIN); lv_obj_center(image);
     } else {
         auto dot = lv_obj_create(disc); lv_obj_set_size(dot, 70, 70); lv_obj_center(dot);
         lv_obj_set_style_radius(dot, LV_RADIUS_CIRCLE, 0); lv_obj_set_style_bg_color(dot, lv_color_hex(ACCENT), 0); lv_obj_set_style_border_width(dot, 0, 0);
         auto l = label(dot, LV_SYMBOL_AUDIO, ON_ACCENT); lv_obj_set_width(l, LV_SIZE_CONTENT); lv_obj_center(l);
     }
-    auto name = label(body, player_path.empty() ? "选择一首喜欢的歌" : without_extension(filename(player_path)));
-    lv_obj_set_style_text_align(name, LV_TEXT_ALIGN_CENTER, 0);
-    position_label = label(body, duration(status.path == player_path ? status.position_ms : 0), MUTED); lv_obj_set_style_text_align(position_label, LV_TEXT_ALIGN_CENTER, 0);
-    auto controls = horizontal(body, 52);
+    auto detail = lv_obj_create(info); lv_obj_remove_style_all(detail);
+    lv_obj_set_width(detail, 0); lv_obj_set_flex_grow(detail, 1); lv_obj_set_height(detail, 118);
+    lv_obj_set_flex_flow(detail, LV_FLEX_FLOW_COLUMN); lv_obj_set_style_pad_row(detail, 10, 0);
+    auto name = label(detail, player_path.empty() ? "选择一首喜欢的歌" : without_extension(filename(player_path)));
+    lv_obj_set_height(name, 52); lv_label_set_long_mode(name, LV_LABEL_LONG_DOT);
+    label(detail, "本地音频", MUTED);
+    position_label = label(detail, duration(status.path == player_path ? status.position_ms : 0), ACCENT);
+    auto controls = horizontal(body, 60);
     mini(controls, LV_SYMBOL_PREV, [] { next_track(true, true); redraw = true; });
     auto b = button(controls, status.state == AudioState::Playing ? LV_SYMBOL_PAUSE : LV_SYMBOL_PLAY, [] {
         auto s = audio.status();
@@ -262,19 +272,21 @@ void player() {
         else if (!player_path.empty()) play_track(player_path);
         else { list_page = 0; go(Page::Songs); }
     }, true);
+    lv_obj_set_height(b, LV_PCT(100));
     lv_obj_set_width(b, 0); lv_obj_set_flex_grow(b, 1); player_state = lv_obj_get_child(b, 0); lv_obj_set_style_text_align(player_state, LV_TEXT_ALIGN_CENTER, 0);
     mini(controls, LV_SYMBOL_NEXT, [] { next_track(); redraw = true; });
-    auto tools = horizontal(body);
+    auto tools = horizontal(body, 44);
     mini(tools, storage.favorites.count(player_path) ? "已收藏" : "+ 收藏", [] {
         if (player_path.empty()) return;
         if (!storage.favorite(player_path)) toast("收藏保存失败或已达 256 首上限");
         redraw = true;
     });
     mini(tools, "歌词", [] { go(Page::Lyrics); }); mini(tools, "定时", [] { go(Page::Timer); });
-    button(body, std::string(LV_SYMBOL_SHUFFLE "  ") + mode_name(), [] {
+    auto actions = horizontal(body, 44);
+    mini(actions, mode_name(), [] {
         storage.settings.mode = static_cast<PlayMode>((static_cast<int>(storage.settings.mode)+1)%3); saved(); redraw = true;
     });
-    button(body, "停止播放", [] { command(audio.stop()); });
+    mini(actions, "停止播放", [] { command(audio.stop()); });
 }
 void start_recording() {
     auto s = audio.status();
@@ -402,6 +414,7 @@ void settings_row(lv_obj_t *group, const char *icon, const std::string &name, co
     auto icon_bg = lv_obj_create(row); lv_obj_set_pos(icon_bg, 8, 9); lv_obj_set_size(icon_bg, 40, 40);
     lv_obj_set_style_bg_color(icon_bg, lv_color_hex(SURFACE), 0); lv_obj_set_style_border_width(icon_bg, 0, 0);
     lv_obj_set_style_radius(icon_bg, 14, 0); lv_obj_remove_flag(icon_bg, LV_OBJ_FLAG_SCROLLABLE);
+    lv_obj_remove_flag(icon_bg, LV_OBJ_FLAG_CLICKABLE);
     auto icon_label = label(icon_bg, icon, ACCENT); lv_obj_set_width(icon_label, LV_SIZE_CONTENT); lv_obj_center(icon_label);
     auto heading = label(row, name, WHITE); lv_obj_set_pos(heading, 60, 7); lv_obj_set_size(heading, 245, 24);
     lv_label_set_long_mode(heading, LV_LABEL_LONG_DOT);
@@ -481,6 +494,7 @@ void build_nav_bar() {
     lv_obj_set_style_border_color(nav_bar, lv_color_hex(OUTLINE), 0);
     lv_obj_set_style_border_side(nav_bar, LV_BORDER_SIDE_TOP, 0);
     lv_obj_set_style_radius(nav_bar, 0, 0); lv_obj_set_style_pad_all(nav_bar, 2, 0);
+    lv_obj_set_style_pad_column(nav_bar, 0, 0);
     lv_obj_set_flex_flow(nav_bar, LV_FLEX_FLOW_ROW);
     lv_obj_set_flex_align(nav_bar, LV_FLEX_ALIGN_SPACE_EVENLY, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER);
     lv_obj_remove_flag(nav_bar, LV_OBJ_FLAG_SCROLLABLE);
@@ -493,11 +507,13 @@ void build_nav_bar() {
         lv_obj_set_style_border_width(b, 0, 0);
         lv_obj_set_style_shadow_width(b, 0, 0);
         lv_obj_set_style_pad_all(b, 0, 0);
+        lv_obj_set_style_radius(b, 0, 0);
         auto pill = lv_obj_create(b); lv_obj_set_size(pill, 54, 26); lv_obj_align(pill, LV_ALIGN_TOP_MID, 0, 4);
         lv_obj_set_style_radius(pill, 18, 0);
         lv_obj_set_style_bg_color(pill, lv_color_hex(active ? ACCENT : SURFACE), 0);
         lv_obj_set_style_bg_opa(pill, active ? LV_OPA_COVER : LV_OPA_TRANSP, 0);
         lv_obj_set_style_border_width(pill, 0, 0); lv_obj_remove_flag(pill, LV_OBJ_FLAG_SCROLLABLE);
+        lv_obj_remove_flag(pill, LV_OBJ_FLAG_CLICKABLE);
         auto icon = lv_label_create(pill); lv_label_set_text(icon, item.icon);
         lv_obj_set_style_text_font(icon, ui_font(16), 0);
         lv_obj_set_style_text_color(icon, lv_color_hex(active ? ON_ACCENT : MUTED), 0);
@@ -536,7 +552,6 @@ void render() {
     case Page::Home: {
         title("随身听", "本地音乐 · 离线也能听");
         auto card = box(body, 154);
-        label(card, status.path.empty() ? "准备好开始播放" : "正在播放", MUTED);
         auto current = horizontal(card, 58);
         auto art = lv_obj_create(current); lv_obj_set_size(art, 54, 54);
         lv_obj_set_style_radius(art, 16, 0); lv_obj_set_style_bg_color(art, lv_color_hex(HIGH), 0);
@@ -545,25 +560,23 @@ void render() {
         auto detail = lv_obj_create(current); lv_obj_remove_style_all(detail);
         lv_obj_set_width(detail, 0); lv_obj_set_flex_grow(detail, 1); lv_obj_set_height(detail, LV_SIZE_CONTENT);
         lv_obj_set_flex_flow(detail, LV_FLEX_FLOW_COLUMN); lv_obj_set_style_pad_left(detail, 12, 0);
-        label(detail, status.path.empty() ? "从本地音乐开始" : without_extension(filename(status.path)), WHITE);
+        auto name = label(detail, player_path.empty() ? "从本地音乐开始" : without_extension(filename(player_path)), WHITE);
+        lv_obj_set_height(name, 25); lv_label_set_long_mode(name, LV_LABEL_LONG_DOT);
         label(detail, storage.mounted ? std::to_string(library.size()) + " 首歌曲" : "请插入 FAT32 SD 卡", MUTED);
         auto action = horizontal(card, 40);
         mini(action, status.state == AudioState::Playing ? "暂停" : "继续播放", [] {
             auto s = audio.status();
             if (s.state == AudioState::Playing || s.state == AudioState::Paused) command(audio.toggle_pause());
-            else if (!player_path.empty()) command(audio.play(player_path));
+            else if (!player_path.empty()) play_track(player_path);
             else go(Page::Songs);
         }, true);
         mini(action, "全部歌曲", [] { list_page = 0; go(Page::Songs); });
         auto actions = horizontal(body, 48);
         mini(actions, LV_SYMBOL_REFRESH " 扫描", scan);
         mini(actions, LV_SYMBOL_OK " 收藏", [] { list_page = 0; go(Page::Favorites); });
-        auto shortcuts = box(body);
-        label(shortcuts, "快捷入口", WHITE);
-        auto links = horizontal(shortcuts, 44);
-        mini(links, "录音", [] { select_root(Page::Recorder); });
-        mini(links, "文件", [] { select_root(Page::Files, SD_ROOT); });
-        mini(links, "设置", [] { select_root(Page::Settings); });
+        auto links = horizontal(body, 44);
+        mini(links, "播放器", [] { go(Page::Player); });
+        mini(links, "睡眠定时", [] { go(Page::Timer); });
         break;
     }
     case Page::Music:
@@ -596,7 +609,7 @@ void render() {
         title("显示");
         slider("亮度", storage.settings.brightness, 1, 100, [](int v, bool commit) { storage.settings.brightness = v; dimmed = false; (void)bsp_display_brightness_set(v); if (commit) saved(); });
         button(body, "字体大小：" + std::to_string(storage.settings.font_size) + " px", [] { storage.settings.font_size = storage.settings.font_size == 14 ? 16 : 14; saved(); redraw = true; });
-        label(body, "中文字体覆盖 LVGL 内置常用 CJK 字符；生僻字可能显示占位符。", MUTED); break;
+        label(body, "中文字体覆盖常用简体字与应用文字；生僻字可能显示占位符。", MUTED); break;
     case Page::RecordSettings:
         title("录音设置");
         toggle("轻量降噪（噪声门）", storage.settings.noise_gate, [](bool v) { storage.settings.noise_gate = v; saved(); });
@@ -676,7 +689,7 @@ void ui_start() {
     back_button = button(screen, LV_SYMBOL_LEFT, back);
     lv_obj_set_pos(back_button, 12, 43); lv_obj_set_size(back_button, 46, 42);
     lv_obj_set_style_bg_opa(back_button, LV_OPA_TRANSP, 0);
-    clock_label = lv_label_create(screen); lv_label_set_text(clock_label, "--:--"); lv_obj_align(clock_label, LV_ALIGN_TOP_MID, 0, 17);
+    clock_label = lv_label_create(screen); lv_label_set_text(clock_label, "--:--"); lv_obj_align(clock_label, LV_ALIGN_TOP_MID, 0, 10);
     lv_obj_set_style_text_font(clock_label, &lv_font_montserrat_20, 0);
     lv_obj_set_style_text_color(clock_label, lv_color_hex(WHITE), 0);
     auto battery_obj = lv_obj_create(screen); lv_obj_set_pos(battery_obj, 329, 8); lv_obj_set_size(battery_obj, 49, 24);
@@ -698,7 +711,7 @@ void ui_start() {
     lv_obj_set_style_bg_color(divider, lv_color_hex(OUTLINE), 0); lv_obj_set_style_border_width(divider, 0, 0);
     lv_obj_remove_flag(divider, LV_OBJ_FLAG_SCROLLABLE);
     body = lv_obj_create(screen); lv_obj_remove_style_all(body); lv_obj_set_pos(body, 16, 94); lv_obj_set_size(body, 378, 330);
-    lv_obj_set_flex_flow(body, LV_FLEX_FLOW_COLUMN); lv_obj_set_style_pad_row(body, 11, 0); lv_obj_set_style_pad_bottom(body, 12, 0);
+    lv_obj_set_flex_flow(body, LV_FLEX_FLOW_COLUMN); lv_obj_set_style_pad_row(body, 8, 0); lv_obj_set_style_pad_bottom(body, 12, 0);
     lv_obj_set_flex_align(body, LV_FLEX_ALIGN_START, LV_FLEX_ALIGN_START, LV_FLEX_ALIGN_START);
     lv_obj_set_scroll_dir(body, LV_DIR_VER);
     build_nav_bar();
